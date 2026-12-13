@@ -1,0 +1,254 @@
+---
+title: "Home Credit Default Risk: Model Card"
+subtitle: "Stakeholder documentation for an applicant payment-difficulty screening model"
+author: "Emily Mecham"
+date: "December 2026"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    number-sections: true
+    code-tools: false
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+# Executive Summary
+
+## Recommendation
+
+The selected XGBoost model demonstrates useful ranking ability for identifying applicants who may experience payment difficulties. It achieved a three-fold cross-validation ROC AUC of **0.765**, a holdout ROC AUC of **0.761**, and a private Kaggle ROC AUC of **0.75231**.
+
+**Recommendation: do not deploy this model as an automated approval or denial system.** It may be considered for a controlled, human-reviewed pilot that prioritizes applications for additional review, subject to further validation, explainability testing, fairness assessment, probability calibration, and legal/compliance review.
+
+A **0.10 probability threshold** is a possible review-flagging threshold for further testing. On the holdout data, it identified 60.9% of applicants who experienced payment difficulties, with 77.7% specificity and 19.7% precision. Many flagged applicants would not experience the target outcome, so this is a review-prioritization rule, not a decline recommendation.
+
+## Performance at a glance
+
+| Evaluation | ROC AUC |
+|---|---:|
+| Three-fold cross-validation, initial XGBoost comparison | 0.765 |
+| Independent 20% holdout validation | 0.761 |
+| Kaggle public leaderboard | 0.75575 |
+| Kaggle private leaderboard | 0.75231 |
+
+ROC AUC measures ranking discrimination; it does not establish probability calibration, profitability, fairness, or readiness for automated credit decisions.
+
+## Expected operational impact and caveats
+
+At a 0.10 review threshold, the holdout results translate to approximately **255 applications sent for review per 1,000 applications**: about 50 applicants who would experience payment difficulties are flagged, 32 are missed, and 205 applicants who would not experience payment difficulties are also flagged. Approximately one in five flagged applications would be a true positive. This is an operational trade-off—not a forecast of dollars saved or earned.
+
+The project does not have validated loan-level estimates for the cost of a missed default, the cost of manual review, or the profit from a repaid loan. Therefore, it is not possible to calculate a defensible financial break-even threshold or expected dollar impact from the available evidence. The threshold should be set with the lender using those costs and the review team's capacity.
+
+The potential business value is ranking applications for additional review using information available at application time. Any pilot should preserve human decision-making and should not use the model as the sole basis for adverse credit action.
+
+# Model Details
+
+## Model identification
+
+| Item | Description |
+|---|---|
+| Model | XGBoost gradient-boosted decision trees |
+| Project | Home Credit Default Risk |
+| Target | `TARGET`: whether the applicant experienced payment difficulties |
+| Training observations | 307,511 applicants |
+| Test observations | 48,744 applicants |
+| Target prevalence | Approximately 8.07% payment difficulties |
+| Final training | Full training dataset |
+| Model selection | Highest initial mean ROC AUC among three candidate algorithms |
+
+The target represents payment difficulties in the historical dataset. It is not a direct measure of default, charge-off, or lifetime credit loss.
+
+## Selected hyperparameters
+
+The selected configuration came from a randomized search of 20 configurations using three-fold stratified cross-validation on a 10% sample of the training data.
+
+| Hyperparameter | Selected value |
+|---|---:|
+| Trees | 300 |
+| Maximum tree depth | 7 |
+| Learning rate | 0.014 |
+| Minimum node size | 24 |
+| Loss reduction | 0.304 |
+| Row sample proportion | 0.630 |
+| Predictor sample proportion | 0.689 |
+
+The best sampled tuning configuration achieved a mean ROC AUC of **0.747** (standard deviation 0.0115). The selected configuration was then evaluated on an 80/20 stratified holdout split and subsequently fit using the full training data for the Kaggle submission.
+
+## Data preparation
+
+The modeling workflow used the application training and test tables. Preparation included:
+
+- Standardizing variable names and checking train/test consistency.
+- Engineering age, employment-duration, financial-ratio, and log-transformed features.
+- Separating the special `DAYS_EMPLOYED` placeholder value from actual employment duration.
+- Imputing numeric missing values using training-derived medians.
+- Replacing missing categorical values with an explicit missing category.
+- Adding missingness indicators.
+- Excluding the application ID from model predictors.
+
+The training data contained 307,511 applicants and 24,825 target-positive cases (approximately 8.07%). The target is substantially imbalanced.
+
+# Intended Use
+
+## Intended users and decision support
+
+Potential users include credit-risk analysts, underwriting teams, and model-risk or portfolio-monitoring teams evaluating whether an applicant may warrant additional review.
+
+The model may help prioritize applications for further human assessment by ranking applicants according to their predicted likelihood of experiencing payment difficulties.
+
+The project framed success around two goals: a 5% reduction in payment difficulties among approved borrowers and a 5% increase in approvals for applicants able to repay. The second goal requires data on declined applicants and cannot be evaluated with the current approved-applicant dataset.
+
+A 0.10 threshold is documented as a candidate **review flag** because it increases sensitivity compared with the default 0.50 threshold. It is not proposed as an automatic decline threshold.
+
+## Out-of-scope uses
+
+The model has not been validated for:
+
+- Fully automated loan approvals or denials.
+- Setting loan pricing, credit limits, or terms.
+- Predicting exact default, charge-off, loss given default, or time to delinquency.
+- Replacing legally required underwriting, fair-lending, or adverse-action review.
+- Use with populations, products, or time periods materially different from the training data.
+
+# Performance Metrics
+
+## Candidate model comparison
+
+Three classification models were compared using stratified three-fold cross-validation.
+
+| Model | Mean ROC AUC | Standard deviation |
+|---|---:|---:|
+| XGBoost | **0.765** | 0.00166 |
+| Logistic regression | 0.749 | 0.00211 |
+| Random forest | 0.725 | 0.00258 |
+
+XGBoost had the strongest mean ROC AUC and was selected for further experimentation and tuning. The presentation noted that fold-to-fold results varied by less than 0.003, indicating relatively consistent ranking performance across the three folds.
+
+## Class-imbalance experiments
+
+| Strategy | Mean ROC AUC | Standard deviation |
+|---|---:|---:|
+| Original class distribution | **0.738** | 0.0111 |
+| Downsampling | 0.714 | 0.0162 |
+| SMOTE | 0.675 | 0.0229 |
+
+The original class distribution performed best in these experiments. Downsampling and SMOTE were not retained.
+
+## Holdout performance
+
+The selected XGBoost configuration was evaluated on an independent 20% stratified holdout sample.
+
+| Metric | Result at default 0.50 threshold |
+|---|---:|
+| ROC AUC | **0.761** |
+| Accuracy | 91.8% |
+| Sensitivity (recall) | 0.71% |
+| Specificity | 99.9% |
+| Precision | 52.2% |
+
+The high accuracy is influenced by the fact that approximately 92% of applicants did not experience the target outcome. At the default threshold, the model identified very few target-positive applicants. Accuracy alone is not an adequate measure of usefulness.
+
+## Kaggle evaluation
+
+| Leaderboard | ROC AUC |
+|---|---:|
+| Public | 0.75575 |
+| Private | 0.75231 |
+
+The private score is the final competition score reported for this project. Kaggle scores measure ranking performance on competition test subsets and do not establish performance in a live lending population.
+
+# Decision Threshold Analysis
+
+## Business assumptions and interpretation
+
+The individual project presentation recommends selecting the threshold using three business inputs:
+
+- The cost of a missed default or payment-difficulty case.
+- The cost of conducting one manual review.
+- The capacity of the review team.
+
+Those inputs were not quantified in the supplied project materials. The model card therefore does not assign invented dollar values to them or claim an economically optimal cutoff. The target is payment difficulties rather than ultimate default, and model probability calibration has not been demonstrated. A score of 0.10 should not automatically be interpreted as a calibrated 10% probability of default.
+
+The presentation also set two business goals: reduce payment difficulties among approved borrowers by 5%, and increase approvals of applicants able to repay by 5%. The second goal cannot be tested directly with this dataset because it contains historical applicants who were approved and have known repayment outcomes; it does not show outcomes for applicants who were previously declined.
+
+## Threshold sensitivity
+
+The holdout evaluation compared thresholds from 0.05 to 0.50.
+
+| Threshold | Sensitivity / recall | Specificity | Precision | Accuracy |
+|---:|---:|---:|---:|---:|
+| 0.05 | 85.5% | 46.9% | 12.6% | 50.1% |
+| 0.10 | 60.9% | 77.7% | 19.7% | 76.4% |
+| 0.15 | 40.8% | 89.2% | 25.3% | 85.2% |
+| 0.20 | 26.5% | 94.6% | 30.8% | 89.0% |
+| 0.25 | 17.1% | 97.3% | 36.0% | 90.7% |
+| 0.30 | 10.8% | 98.6% | 41.7% | 91.4% |
+| 0.35 | 6.51% | 99.3% | 46.9% | 91.7% |
+| 0.40 | 3.43% | 99.7% | 49.7% | 91.8% |
+| 0.45 | 1.72% | 99.9% | 55.4% | 91.8% |
+| 0.50 | 0.71% | 99.9% | 52.2% | 91.8% |
+
+Lowering the threshold increases recall but also increases false-positive flags. At 0.10, the model identifies 60.9% of applicants who experienced payment difficulties, but precision of 19.7% means most flagged applicants did not experience the target outcome. At 0.25, specificity and precision improve, but recall falls to 17.1%.
+
+## Threshold recommendation
+
+For a limited, human-reviewed screening pilot, **0.10 is the recommended starting point for testing as a review-prioritization threshold**, not an approval/decline rule. At this cutoff, approximately 61% of applicants who later experienced payment difficulties are flagged, while approximately 78% of applicants who did not experience payment difficulties pass through without review. Per 1,000 applications, about 255 would be referred for review and roughly one in five referred applicants would be a true positive.
+
+This is a practical starting point based on the observed sensitivity/specificity trade-off and an assumed review workflow—not an economically optimized cutoff. The final threshold should be selected with the lender after quantifying missed-default costs, manual-review costs, review capacity, probability calibration, and compliance requirements.
+
+# Explainability
+
+## What is currently known
+
+The exploratory analysis found that the three external credit score variables (`EXT_SOURCE_1`, `EXT_SOURCE_2`, and `EXT_SOURCE_3`) showed some of the clearest descriptive differences between applicants who did and did not experience payment difficulties. For example, average `EXT_SOURCE_1` was 0.387 among applicants who experienced payment difficulties and 0.511 among those who did not. Applicant age also differed: median age was 39.1 years for the payment-difficulty group and 43.5 years for the other group.
+
+These are **EDA associations**, not SHAP explanations of the final XGBoost model.
+
+## SHAP analysis status
+
+A SHAP summary for a 1,000-row sample of the final fitted XGBoost model is not present in the supplied rendered notebooks or presentation materials. It has therefore not been calculated or reported here. No SHAP feature ranking or applicant-level SHAP contribution is inferred from EDA or model performance.
+
+Before deployment, the final fitted model should be explained using SHAP values calculated on a representative sample. The analysis should report global feature importance and inspect individual predictions, including the direction and magnitude of each feature's contribution. SHAP values describe model behavior; they do not establish causation or prove that a feature is an appropriate basis for a credit decision.
+
+# Adverse Action Mapping
+
+No model-specific SHAP ranking is available in the supplied project outputs, so this model card does not present a fabricated list of the model's top SHAP features or claim that EDA variables are the actual reasons for individual decisions.
+
+The following are examples of how technical fields might be translated after their contribution and direction have been confirmed. They are **illustrative mappings only**, not approved adverse-action reasons:
+
+| Candidate field | Possible plain-language description | Required validation |
+|---|---|---|
+| `EXT_SOURCE_1`, `EXT_SOURCE_2`, `EXT_SOURCE_3` | External credit information indicates elevated repayment risk | Confirm the specific score's meaning, direction, availability, and model contribution |
+| `DAYS_EMPLOYED` / engineered employment features | Employment history information contributed to the risk assessment | Confirm the feature's direction and ensure placeholder values are handled correctly |
+| Income and credit-to-income features | The relationship between reported income and requested credit contributed to the assessment | Confirm the actual feature contribution and ensure the explanation is specific |
+
+Under U.S. credit law, creditors generally must provide specific and accurate principal reasons for adverse action. A generic statement that an applicant did not meet an internal score or failed to achieve a qualifying score is not sufficient. Any operational adverse-action process would require compliance and legal review, and reasons must reflect the factors actually considered in the decision. SHAP output alone does not establish compliance.
+
+# Fairness Analysis
+
+The supplied individual modeling notebook does not include approval or flag rates by `CODE_GENDER` or `NAME_EDUCATION_TYPE` at the selected threshold. The group presentation contains a separate fairness appendix, but the available materials do not establish that its group-level figures were generated from this exact individual model and threshold. Those figures are therefore not substituted here.
+
+**Fairness analysis remains incomplete.** Before any pilot, the model should be evaluated using the same held-out predictions and threshold across gender and education groups. At minimum, report group sample sizes, flag/approval rates, false-positive and false-negative rates, and relevant performance metrics. Interpret differences in context and obtain fair-lending review; a disparity metric alone does not establish whether a practice is lawful or unlawful.
+
+# Limitations and Risks
+
+1. **Target definition:** The model predicts the dataset's payment-difficulty outcome, not ultimate default, charge-off, or lifetime loss.
+2. **Probability calibration:** Similarity between the average Kaggle prediction (0.0810) and the training target prevalence (approximately 0.0807) is a useful sanity check, but does not establish calibration.
+3. **Threshold sensitivity:** Performance changes substantially across thresholds. At 0.50, recall is only 0.71%; at 0.10, precision is only 19.7%.
+4. **Class imbalance:** Only about 8.07% of training applicants experienced payment difficulties. Accuracy can therefore be misleading.
+5. **Data limitations:** The application dataset contains substantial missingness. Sixty-seven of 122 training variables had at least some missing observations. Missingness may itself reflect applicant circumstances or data collection processes.
+6. **External data dependence:** External credit score variables were strongly associated with the target, but their coverage, provenance, stability, and suitability for a particular lending context require review.
+7. **Fairness not established:** Group-specific performance and flag rates for this exact model have not been calculated in the available outputs.
+8. **Explainability not completed:** SHAP values for the final fitted model are not available in the supplied outputs. EDA associations cannot substitute for model-specific explanations.
+9. **Economic assumptions:** Loan-level missed-default costs, manual-review costs, and repaid-loan profitability were not available, so a financially optimal threshold and dollar-impact estimate cannot yet be established.
+10. **External validity:** Kaggle results do not demonstrate that performance will generalize to current applicants, other products, or changing economic conditions.
+11. **Human and regulatory oversight:** The model has not been approved for automated credit decisions or adverse-action use.
+
+# Final Assessment
+
+The model demonstrates moderate ability to rank applicants by likelihood of payment difficulties and performs consistently across the reported holdout and Kaggle evaluations. The 0.10 threshold offers a possible starting point for prioritizing applications for human review, but its low precision means many flagged applicants would not experience the target outcome.
+
+The model is **not deployment-ready for automated lending decisions**. Before operational use, the organization should complete SHAP analysis, group fairness testing, probability calibration, validation of loan-level economic assumptions, monitoring design, and legal/compliance review. Any initial use should be limited to a controlled decision-support pilot with human oversight.

@@ -17,9 +17,12 @@ The project investigates applicant characteristics, financial indicators, and ot
 ## Project Structure
 
 - `data/` – Original application datasets and processed data (excluded from GitHub).
-- `notebooks/` – Quarto notebooks containing exploratory analysis and project findings.
 - `E.Mecham.Data.Preparation.R` – Reusable R functions for data cleaning, feature engineering, and preprocessing.
 - `README.md` – Project documentation.
+- `notebooks/` – Quarto notebooks containing exploratory analysis and project findings.
+- `notebooks/home-credit-eda.qmd` – Exploratory data analysis.
+- `notebooks/modeling.qmd` – Model comparison, tuning, evaluation, and Kaggle submission.
+- `notebooks/model_card.qmd` – Stakeholder-facing model documentation and deployment considerations.
 
 ## Exploratory Data Analysis
 
@@ -230,3 +233,20 @@ Some of the most important lessons were:
 - Technical results become more valuable when translated into practical business implications.
 
 Overall, the project demonstrated how data science techniques can be applied to a real-world financial risk problem while emphasizing the importance of reproducibility, thoughtful evaluation, and clear communication.
+
+## Model Card
+
+The `notebooks/model_card.qmd` notebook provides a stakeholder-oriented summary of the final XGBoost model, translating the technical modeling results into considerations for potential business use.
+
+While the modeling notebook focuses on algorithm comparison, validation, and performance, the model card evaluates the model from a deployment and decision-support perspective. It documents:
+
+- **Model details and intended use:** Training data, selected XGBoost configuration, and the model's proposed role in prioritizing applications for additional review.
+- **Performance:** Cross-validation, holdout, and Kaggle ROC AUC results, along with precision, recall, and other classification metrics.
+- **Decision threshold analysis:** The tradeoffs between identifying applicants likely to experience payment difficulties and generating unnecessary review flags. A 0.10 threshold is considered as a potential starting point for human-reviewed screening, rather than an automated lending decision.
+- **Business considerations:** The financial assumptions and operational factors that would need to be validated before selecting a production decision threshold.
+- **Explainability and adverse action:** The importance of understanding model predictions and translating influential features into clear, accurate explanations for applicants.
+- **Fairness, limitations, and risks:** Considerations involving demographic disparities, missing data, model generalizability, regulatory compliance, and deployment readiness.
+
+The model card concludes that, although the model demonstrates useful predictive ranking performance, it is **not ready for automated lending decisions**. Further work is needed to complete SHAP-based explainability and group-level fairness analysis, validate financial assumptions, calibrate predicted probabilities, and establish appropriate human oversight.
+
+This documentation extends the project beyond predictive performance to consider the transparency, accountability, and business safeguards necessary for responsible use of machine learning in consumer lending.
